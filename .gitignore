@@ -1,0 +1,7 @@
+out/
+classes/
+*.class/
+.idea/
+*.iml/
+data/
+todos.txt
