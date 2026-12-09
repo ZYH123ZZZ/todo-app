@@ -1149,17 +1149,20 @@ abstract class GlassWindow extends JComponent {
     }
 
     private void paintHighlight(Graphics2D g2, Shape body) {
+        if (!GlassKit.GLASS) {
+            return;
+        }
         Rectangle b = body.getBounds();
-        // A2：左上 → 右下 的柔和白色渐变带（alpha 0.18 → 0），只覆盖上半部
+        // A2：左上 → 右下 贯穿整个本体的柔和白色渐变（alpha 0.18 → 0），不在半高处截断，消除中线明暗断层
         g2.setPaint(new GradientPaint(b.x, b.y, GlassKit.W18,
-                b.x + b.width, b.y + b.height / 2f, GlassKit.CLEAR));
+                b.x + b.width, b.y + b.height, GlassKit.CLEAR));
         if (animating) {
-            // 形变期这块是纯轴对齐矩形、且四边都贴着本体边界（底边那里渐变已经收到 0），抗锯齿没有任何可见作用，
+            // 形变期这块是纯轴对齐矩形、且四边都贴着本体边界，抗锯齿没有任何可见作用，
             // 关掉它省掉一趟按覆盖率的逐像素光栅化（窗口最大的那几帧约 1~2ms）。
             Object oldAA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
             try {
-                g2.fill(new Rectangle2D.Float(b.x, b.y, b.width, b.height / 2f));
+                g2.fill(new Rectangle2D.Float(b.x, b.y, b.width, b.height));
             } finally {
                 if (oldAA != null) {
                     g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, oldAA);
@@ -1167,7 +1170,7 @@ abstract class GlassWindow extends JComponent {
             }
             return;
         }
-        g2.fill(new Rectangle2D.Float(b.x, b.y, b.width, b.height / 2f));
+        g2.fill(new Rectangle2D.Float(b.x, b.y, b.width, b.height));
     }
 
     private void paintStroke(Graphics2D g2) {

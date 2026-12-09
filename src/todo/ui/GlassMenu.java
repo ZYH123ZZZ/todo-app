@@ -11,6 +11,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.ArrayList;
 import java.util.List;
 import javax.swing.AbstractAction;
 import javax.swing.KeyStroke;
@@ -39,21 +40,22 @@ class GlassMenu extends GlassWindow {
 
     private final GlassWindow owner;
     private final List<Item> items;
-    private final long shownAt = System.currentTimeMillis();
+    private long shownAt = System.currentTimeMillis();
     private int hover = -1;                  // 鼠标悬停的那一项
     private boolean closed;
 
     GlassMenu(GlassWindow owner, List<Item> items, Point at) {
         this.owner = owner;
-        this.items = items;
+        this.items = new ArrayList<>(items);
+        this.items.add(new Item("取消", null));
 
         FontMetrics fm = getFontMetrics(GlassKit.font(GlassKit.BODY_PX, false));
         int textW = 0;
-        for (Item it : items) {
+        for (Item it : this.items) {
             textW = Math.max(textW, fm.stringWidth(it.label));
         }
         int w = GlassKit.toGrid(textW + 2 * PAD_X);                 // B1：宽高向上取到 8 的倍数
-        int h = GlassKit.toGrid(items.size() * ITEM_H + 2 * PAD_Y);
+        int h = GlassKit.toGrid(this.items.size() * ITEM_H + 2 * PAD_Y);
         int winW = w + 2 * GlassKit.SHADOW;
         int winH = h + 2 * GlassKit.SHADOW;
 
@@ -67,10 +69,14 @@ class GlassMenu extends GlassWindow {
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                if (!SwingUtilities.isLeftMouseButton(e)) {
+                    close();
+                    return;
+                }
                 int i = indexAt(e.getY());
                 close();                                            // 点哪都先关菜单
-                if (i >= 0) {
-                    items.get(i).action.run();                      // 点在一项上：执行它的动作
+                if (i >= 0 && GlassMenu.this.items.get(i).action != null) {
+                    GlassMenu.this.items.get(i).action.run();       // 点在一项上：执行它的动作
                 }
             }
 
@@ -133,18 +139,25 @@ class GlassMenu extends GlassWindow {
         g2.setFont(GlassKit.font(GlassKit.BODY_PX, false));
         FontMetrics fm = g2.getFontMetrics();
         for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
             int y = GlassKit.SHADOW + PAD_Y + i * ITEM_H;
+            boolean cancelItem = item.action == null;
+            if (cancelItem && i > 0) {
+                g2.setColor(GlassKit.SOLID_STROKE);                 // 取消项上方 1px 细分隔线
+                g2.fillRect(GlassKit.SHADOW + PAD_X, y, bodyW() - 2 * PAD_X, 1);
+            }
             if (i == hover) {
                 g2.setColor(GlassKit.W24);                          // 悬停：整行叠白 24%
                 g2.fillRect(GlassKit.SHADOW + 8, y, bodyW() - 16, ITEM_H);
             }
-            g2.setColor(GlassKit.BODY_TEXT);
-            g2.drawString(items.get(i).label, GlassKit.SHADOW + PAD_X,
+            g2.setColor(cancelItem ? GlassKit.SECONDARY : GlassKit.BODY_TEXT);
+            g2.drawString(item.label, GlassKit.SHADOW + PAD_X,
                     y + ITEM_H / 2 + (fm.getAscent() - fm.getDescent()) / 2);
         }
     }
 
     void open() {
+        shownAt = System.currentTimeMillis();
         refreshPlate();                    // 还没显示：直接截背景（截不到自己）
         openWindow();
         toFront();

@@ -7,6 +7,8 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -39,6 +41,7 @@ class GlassDialog extends GlassWindow {
     private final JTextField field;                   // 只有输入模式有；边框和背景都自己画
     private final Function<String, String> onText;    // 输入模式：返回 null = 成功
     private final Runnable onOk;                      // 确认模式：点「确定」就执行
+    private boolean autoSelectPending;                // 有预填文字（如改名）时首次获焦自动全选
     private String error;                             // 数据层原样给的错误原因
 
     /** 输入对话框。 */
@@ -71,14 +74,31 @@ class GlassDialog extends GlassWindow {
 
         int y = PAD + LINE_H + GAP;
         if (field != null) {
+            autoSelectPending = !field.getText().isEmpty();
             field.setBorder(null);                    // 去掉系统边框
             field.setOpaque(false);                   // 背景自己画
             field.setDoubleBuffered(false);           // 半透明窗口上离屏缓冲会丢绘制
             field.setFont(GlassKit.font(GlassKit.BODY_PX, false));
             field.setForeground(GlassKit.BODY_TEXT);
             field.setCaretColor(GlassKit.BODY_TEXT);
-            field.setSelectionColor(GlassKit.W35);
+            field.setSelectionColor(GlassKit.B20);    // 浅磨砂底上用黑 20% 选区高亮，确保全选状态清晰可见
+            field.setSelectedTextColor(GlassKit.BODY_TEXT);
             field.setBounds(PAD, y, BODY_W - 2 * PAD, LINE_H);
+            field.addFocusListener(new FocusAdapter() {
+                @Override
+                public void focusGained(FocusEvent e) {
+                    if (autoSelectPending) {
+                        autoSelectPending = false;
+                        SwingUtilities.invokeLater(field::selectAll);
+                    }
+                }
+            });
+            field.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    autoSelectPending = false;        // 用户主动点进输入框后不再覆盖光标/选区
+                }
+            });
             add(field);
             y += LINE_H + GAP;
         }
@@ -149,7 +169,13 @@ class GlassDialog extends GlassWindow {
         openWindow();
         toFront();
         if (field != null) {
-            SwingUtilities.invokeLater(field::requestFocusInWindow);
+            SwingUtilities.invokeLater(() -> {
+                frame().requestFocus();
+                field.requestFocusInWindow();
+                if (!field.getText().isEmpty()) {
+                    field.selectAll();
+                }
+            });
         }
     }
 
