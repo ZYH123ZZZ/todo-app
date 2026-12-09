@@ -161,9 +161,20 @@ class TodoListWindow extends GlassWindow {
                 if (max <= 0) {
                     return;
                 }
-                int step = e.getUnitsToScroll() > 0 ? GlassKit.ROW_H : -GlassKit.ROW_H;   // 一格滚一行（32px）
-                scrollY = Math.max(0, Math.min(max, scrollY + step));
-                repaint();
+                int dir = e.getUnitsToScroll();
+                if (dir == 0) {
+                    dir = Double.compare(e.getPreciseWheelRotation(), 0.0);
+                }
+                if (dir == 0) {
+                    return;
+                }
+                int step = dir > 0 ? GlassKit.ROW_H : -GlassKit.ROW_H;   // 一格滚一行（32px）
+                int next = Math.max(0, Math.min(max, scrollY + step));
+                if (next != scrollY) {
+                    scrollY = next;
+                    hoverRow = rowIndexAt(e.getPoint());
+                    repaint();
+                }
             }
         });
     }
@@ -244,7 +255,10 @@ class TodoListWindow extends GlassWindow {
         if (rows.isEmpty()) {
             paintEmptyHint(g2, fm);
         }
-        for (int i = 0; i < visibleRows() && i < rows.size(); i++) {
+        int first = Math.max(0, scrollY / GlassKit.ROW_H);
+        int end = Math.min(rows.size(),
+                (scrollY + visibleRows() * GlassKit.ROW_H + GlassKit.ROW_H - 1) / GlassKit.ROW_H);
+        for (int i = first; i < end; i++) {
             Row row = rows.get(i);
             paintRow(g2, row, rowRect(i), fm, i == hoverRow, row.node.getId() == selectedId);
         }
@@ -354,11 +368,18 @@ class TodoListWindow extends GlassWindow {
 
     /** 按 getRoots() 递归铺平整棵树（与控制台壳 printTree 一致：折叠只影响本行文字，不影响子节点）。 */
     void reload() {
+        reload(-1);
+    }
+
+    private void reload(int revealId) {
         rows.clear();
         for (Node root : service.getRoots()) {
             collect(root, 0);
         }
         scrollY = Math.min(scrollY, maxScroll());
+        if (revealId != -1) {
+            reveal(revealId);
+        }
         if (selectedId != -1 && service.find(selectedId) == null) {
             selectedId = -1;                                      // 选中的节点已经没了
         }
@@ -369,6 +390,23 @@ class TodoListWindow extends GlassWindow {
         onChanged.run();                                          // 计数可能变了：让球重画
         if (!animating) {
             repaint();                                            // 动画期间不重画内容：最后一帧由动画补
+        }
+    }
+
+    /** 新增节点落在当前可见窗口之外时，滚动到刚好把它露出来。 */
+    private void reveal(int nodeId) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).node.getId() == nodeId) {
+                int rowTop = i * GlassKit.ROW_H;
+                int viewH = visibleRows() * GlassKit.ROW_H;
+                if (rowTop < scrollY) {
+                    scrollY = rowTop;
+                } else if (rowTop + GlassKit.ROW_H > scrollY + viewH) {
+                    scrollY = rowTop + GlassKit.ROW_H - viewH;
+                }
+                scrollY = Math.max(0, Math.min(scrollY, maxScroll()));
+                return;
+            }
         }
     }
 
@@ -460,8 +498,8 @@ class TodoListWindow extends GlassWindow {
     void askNewTitle() {
         new GlassDialog(this, "新建标题", "", text -> {
             try {
-                service.createTitle(text);
-                reload();
+                int id = service.createTitle(text);
+                reload(id);
                 return null;                                      // null = 成功，对话框关闭
             } catch (RuntimeException ex) {
                 return ex.getMessage();                           // 失败：把数据层的原文显示在对话框里
@@ -472,8 +510,8 @@ class TodoListWindow extends GlassWindow {
     private void askAdd(int parentId, String what, Add add) {
         new GlassDialog(this, what, "", text -> {
             try {
-                add.add(parentId, text);
-                reload();
+                int id = add.add(parentId, text);
+                reload(id);
                 return null;
             } catch (RuntimeException ex) {
                 return ex.getMessage();
