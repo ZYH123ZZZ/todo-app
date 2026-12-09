@@ -5,3 +5,5 @@ classes/
 *.iml/
 data/
 todos.txt
+备份/
+Release/
